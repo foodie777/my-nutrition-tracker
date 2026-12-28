@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f7f4ee">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>My Nutrition Tracker</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#292929;background:#f7f4ee}
+body{margin:0 auto;max-width:760px;padding:18px}
+h1{font-size:1.65rem;margin:.3rem 0}.sub{color:#666;margin-top:0}
+.card{background:white;border:1px solid #e5e0d7;border-radius:16px;padding:16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:#f4f1eb;border-radius:12px;padding:12px}.stat b{display:block;font-size:1.3rem}
+button,select,input{font:inherit;padding:10px;border:1px solid #ccc;border-radius:10px;background:white;max-width:100%}
+button{background:#344f42;color:white;border:0;cursor:pointer}
+button.secondary{background:#e9eee9;color:#263b30}
+label{display:block;font-size:.9rem;margin:9px 0 4px}
+input,select{width:100%;box-sizing:border-box}
+form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.entry{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #eee;padding:9px 0}
+.entry small{display:block;color:#666}.delete{background:#f3e8e5;color:#713d32;padding:6px 9px}
+.mealhead{display:flex;justify-content:space-between;align-items:center}
+.muted{color:#666;font-size:.9rem}
+@media(max-width:480px){.grid{grid-template-columns:1fr 1fr}form .row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>My Nutrition Tracker</h1>
+<p class="sub">Your personal food, protein, fiber and water log.</p>
+
+<section class="card">
+ <label for="day">Tracking date</label><input id="day" type="date">
+ <div class="grid" style="margin-top:12px">
+  <div class="stat"><span>Calories</span><b id="calTotal">0</b><small>Goal: 1,200</small></div>
+  <div class="stat"><span>Protein</span><b id="proteinTotal">0 g</b><small>Daily goal: 70–100 g</small></div>
+  <div class="stat"><span>Fiber</span><b id="fiberTotal">0 g</b><small>Track your meal goals</small></div>
+  <div class="stat"><span>Water</span><b id="waterTotal">0 oz</b><small>Goal: 64 oz</small></div>
+ </div>
+</section>
+
+<div id="meals"></div>
+
+<section class="card">
+ <h2>Water</h2>
+ <p class="muted">Add a glass or bottle to today's total.</p>
+ <div class="row">
+  <button class="secondary" onclick="addWater(8)">+ 8 oz</button>
+  <button class="secondary" onclick="addWater(22)">+ 22 oz</button>
+ </div>
+ <div style="margin-top:10px"><button class="secondary" onclick="addWater(16)">+ 16 oz</button></div>
+</section>
+
+<section class="card">
+ <h2>Add food</h2>
+ <form id="foodForm">
+  <label for="meal">Meal</label>
+  <select id="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snacks</option></select>
+  <label for="food">Food / description</label><input id="food" required placeholder="e.g. Salmon, 3 oz">
+  <div class="row">
+   <div><label for="cal">Calories</label><input id="cal" type="number" min="0" step="1" value="0"></div>
+   <div><label for="protein">Protein (g)</label><input id="protein" type="number" min="0" step=".1" value="0"></div>
+   <div><label for="fiber">Fiber (g)</label><input id="fiber" type="number" min="0" step=".1" value="0"></div>
+   <div><label for="serving">Serving size</label><input id="serving" placeholder="e.g. 3 oz"></div>
+  </div>
+  <p><button type="submit">Add food</button></p>
+ </form>
+</section>
+<section class="card">
+ <h2>Backup</h2>
+ <p class="muted">Export your log regularly. Your entries are stored in this browser on this device.</p>
+ <button onclick="exportData()">Export backup</button>
+ <label for="restore">Restore from a backup file</label><input id="restore" type="file" accept="application/json">
+</section>
+<p class="muted">Nutrition values are only as accurate as the values entered. Check package labels and restaurant nutrition information when precision matters.</p>
+
+<script>
+const mealNames=["Breakfast","Lunch","Dinner","Snacks"];
+const today=()=>new Date().toISOString().slice(0,10);
+let selectedDate=today();
+let store=JSON.parse(localStorage.getItem("nutritionTrackerV1")||"{}");
+function dayData(){if(!store[selectedDate])store[selectedDate]={items:[],water:0};return store[selectedDate]}
+function save(){localStorage.setItem("nutritionTrackerV1",JSON.stringify(store));render()}
+function addWater(n){dayData().water+=n;save()}
+function removeItem(i){dayData().items.splice(i,1);save()}
+function render(){
+ const d=dayData(),sum=k=>d.items.reduce((a,x)=>a+(Number(x[k])||0),0);
+ document.getElementById("calTotal").textContent=Math.round(sum("cal"));
+ document.getElementById("proteinTotal").textContent=sum("protein").toFixed(1).replace(/\.0$/,"")+" g";
+ document.getElementById("fiberTotal").textContent=sum("fiber").toFixed(1).replace(/\.0$/,"")+" g";
+ document.getElementById("waterTotal").textContent=d.water+" oz";
+ document.getElementById("meals").innerHTML=mealNames.map(m=>{
+  const rows=d.items.map((x,i)=>({...x,i})).filter(x=>x.meal===m);
+  const p=rows.reduce((a,x)=>a+(+x.protein||0),0);
+  return `<section class="card"><div class="mealhead"><h2>${m}</h2><span class="muted">${p.toFixed(1).replace(/\.0$/,"")} g protein</span></div>
+  ${rows.length?rows.map(x=>`<div class="entry"><div><b>${esc(x.food)}</b><small>${esc(x.serving||"")} · ${x.cal} cal · ${x.protein}g protein · ${x.fiber}g fiber</small></div><button class="delete" onclick="removeItem(${x.i})">Remove</button></div>`).join(""):'<p class="muted">No foods logged yet.</p>'}</section>`;
+ }).join("");
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+document.getElementById("day").value=selectedDate;
+document.getElementById("day").addEventListener("change",e=>{selectedDate=e.target.value||today();render()});
+document.getElementById("foodForm").addEventListener("submit",e=>{
+ e.preventDefault();const v=id=>document.getElementById(id).value;
+ dayData().items.push({meal:v("meal"),food:v("food"),cal:+v("cal")||0,protein:+v("protein")||0,fiber:+v("fiber")||0,serving:v("serving")});
+ e.target.reset();document.getElementById("cal").value=0;document.getElementById("protein").value=0;document.getElementById("fiber").value=0;save();
+});
+function exportData(){const blob=new Blob([JSON.stringify(store,null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="nutrition-tracker-backup.json";a.click();URL.revokeObjectURL(a.href)}
+document.getElementById("restore").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{const data=JSON.parse(await f.text());if(!data||typeof data!=="object")throw Error();store=data;save();alert("Backup restored.")}catch{alert("That backup file could not be read.")}e.target.value=""});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+render();
+</script>
+</body></html>
