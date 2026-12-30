@@ -27,6 +27,12 @@ button{background:#344f42;color:white;border:0;cursor:pointer}
 .entry{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #eee;padding:10px 0}
 .entry small{display:block;color:#666}
 .mealhead{display:flex;justify-content:space-between;align-items:center}
+.goal-list{display:grid;gap:10px;margin-top:12px}
+.goal-row{display:grid;grid-template-columns:24px 1fr;gap:9px;align-items:center}
+.goal-check{width:20px;height:20px;accent-color:#344f42}
+.goal-select{width:100%;min-height:46px;background:#fff;border:1px solid #cfc9bd;border-radius:10px;color:#292929}
+.goal-select.done{border-color:#64816f;background:#edf3ed}
+.category-select{max-width:190px;padding:7px}
 .favorite{color:#98732c}
 hr{border:0;border-top:1px solid #eee;margin:18px 0}
 @media(max-width:480px){body{padding:10px}}
@@ -49,6 +55,7 @@ hr{border:0;border-top:1px solid #eee;margin:18px 0}
 <p class="muted" id="unknownNote"></p>
 </section>
 
+<div id="goalSections"></div>
 <div id="meals"></div>
 
 <section class="card">
@@ -94,6 +101,11 @@ hr{border:0;border-top:1px solid #eee;margin:18px 0}
 
 <label for="newServing">Serving size</label>
 <input id="newServing" required placeholder="e.g. 3 oz">
+<label for="newCategory">Food category (for meal goal dropdowns)</label>
+<select id="newCategory">
+<option value="other">Other / complete meal</option><option value="protein">Protein</option>
+<option value="fiber">Fiber</option><option value="vegetables">Non-starchy vegetables</option>
+<option value="starches">Whole grains / starches</option></select>
 
 <div class="row">
 <div>
@@ -183,6 +195,7 @@ function dayData(){
  if(!store[selectedDate])store[selectedDate]={items:[],water:0};
  const d=store[selectedDate];
  if(!Array.isArray(d.items))d.items=[];
+ if(!d.goals||typeof d.goals!=="object")d.goals={};
  if(!Number.isFinite(Number(d.water)))d.water=0;
  return d;
 }
@@ -207,12 +220,32 @@ function addWater(n){
  dayData().water+=n;
  save();
 }
+function setGoalDone(id,checked){dayData().goals[id]=checked;save();}
+function addGoalFood(select,id,meal){
+ const food=foodLibrary.find(f=>f.id===select.value);
+ if(!food)return;
+ dayData().items.push({meal,food:food.name,serving:"1 × "+food.serving,cal:food.cal??null,protein:food.protein??null,fiber:food.fiber??null});
+ select.value="";
+ save();
+}
+function addGoalWater(select){
+ const amount=Number(select.value);
+ if(!Number.isFinite(amount)||amount<=0)return;
+ addWater(amount);
+ select.value="";
+}
 
 function removeItem(i){
  dayData().items.splice(i,1);
  save();
 }
 
+function updateFoodCategory(id,category){
+ const food=foodLibrary.find(f=>f.id===id);
+ if(!food)return;
+ food.category=category;
+ save();
+}
 function removeFood(id){
  if(!confirm("Remove this food from your library? Existing food logs will remain."))return;
  foodLibrary=foodLibrary.filter(f=>f.id!==id);
@@ -245,7 +278,24 @@ function render(){
  document.getElementById("unknownNote").textContent=
   unknown?unknown+" logged item(s) have incomplete nutrition information.":"";
 
- document.getElementById("meals").innerHTML=mealsList.map(m=>{
+ const goalGroups=[
+ {meal:"Breakfast",goals:[{id:"breakfast-protein",label:"20g / 3oz Protein",category:"protein"},{id:"breakfast-fiber",label:"10g Fiber",category:"fiber"},{id:"breakfast-water",label:"22oz Water",water:true}]},
+ {meal:"Lunch",goals:[{id:"lunch-protein",label:"20g / 3oz Protein",category:"protein"},{id:"lunch-vegetables",label:"Non-starchy Vegetables",category:"vegetables"},{id:"lunch-starches",label:"Whole Grains / Starches",category:"starches"},{id:"lunch-water",label:"21oz Water",water:true}]},
+ {meal:"Dinner",goals:[{id:"dinner-protein",label:"30g / 4oz Protein",category:"protein"},{id:"dinner-vegetables",label:"Non-starchy Vegetables",category:"vegetables"},{id:"dinner-starches",label:"Whole Grains / Starches",category:"starches"},{id:"dinner-water",label:"21oz Water",water:true}]}
+];
+document.getElementById("goalSections").innerHTML=goalGroups.map(group=>`
+ <section class="card"><h2>${group.meal}</h2><div class="goal-list">
+ ${group.goals.map(goal=>{
+  const done=!!d.goals[goal.id];
+  const checkbox=`<input class="goal-check" type="checkbox" aria-label="Mark ${goal.label} complete" ${done?"checked":""} onchange="setGoalDone('${goal.id}',this.checked)">`;
+  if(goal.water)return `<div class="goal-row">${checkbox}<select class="goal-select ${done?"done":""}" aria-label="${goal.label}" onchange="addGoalWater(this)">
+   <option value="">${goal.label} — choose amount</option><option value="8">Add 8 oz</option><option value="16">Add 16 oz</option><option value="21">Add 21 oz</option><option value="22">Add 22 oz</option></select></div>`;
+  const options=foodLibrary.filter(f=>(f.category||"other")===goal.category);
+  return `<div class="goal-row">${checkbox}<select class="goal-select ${done?"done":""}" aria-label="${goal.label}" onchange="addGoalFood(this,'${goal.id}','${group.meal}')">
+   <option value="">${goal.label} — choose food</option>${options.map(f=>`<option value="${esc(f.id)}">${esc(f.name)} — ${esc(f.serving)}</option>`).join("")}</select></div>`;
+ }).join("")}</div></section>`).join("");
+
+document.getElementById("meals").innerHTML=mealsList.map(m=>{
   const rows=d.items.map((x,i)=>({...x,i})).filter(x=>x.meal===m);
   const p=rows.reduce((a,x)=>a+(Number(x.protein)||0),0);
 
@@ -282,6 +332,14 @@ function render(){
      <b>${f.favorite?'<span class="favorite">★ </span>':""}${esc(f.name)}</b>
      <small>${esc(f.serving)} · ${nutritionValue(f.cal)} cal · ${nutritionValue(f.protein)}g protein · ${nutritionValue(f.fiber)}g fiber</small>
      ${f.notes?`<small>${esc(f.notes)}</small>`:""}
+     <label class="muted" style="margin:5px 0">Category
+      <select class="category-select" onchange="updateFoodCategory('${esc(f.id)}',this.value)">
+       <option value="other" ${(f.category||"other")==="other"?"selected":""}>Other / complete meal</option>
+       <option value="protein" ${f.category==="protein"?"selected":""}>Protein</option>
+       <option value="fiber" ${f.category==="fiber"?"selected":""}>Fiber</option>
+       <option value="vegetables" ${f.category==="vegetables"?"selected":""}>Non-starchy vegetables</option>
+       <option value="starches" ${f.category==="starches"?"selected":""}>Whole grains / starches</option>
+      </select></label>
     </div>
     <button class="delete" onclick="removeFood('${esc(f.id)}')">Remove</button>
    </div>`).join("")
@@ -318,7 +376,8 @@ document.getElementById("libraryForm").addEventListener("submit",e=>{
   protein:optionalNumber("newProtein"),
   fiber:optionalNumber("newFiber"),
   notes:v("newNotes"),
-  favorite:document.getElementById("newFavorite").checked
+  favorite:document.getElementById("newFavorite").checked,
+  category:v("newCategory")
  });
 
  e.target.reset();
