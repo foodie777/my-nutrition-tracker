@@ -229,6 +229,7 @@ function dayData(){
  const d=store[selectedDate];
  if(!Array.isArray(d.items))d.items=[];
  if(!d.goals||typeof d.goals!=="object")d.goals={};
+ if(!d.goalSelections||typeof d.goalSelections!=="object")d.goalSelections={};
  if(!Number.isFinite(Number(d.water)))d.water=0;
  return d;
 }
@@ -257,8 +258,11 @@ function setGoalDone(id,checked){dayData().goals[id]=checked;save();}
 function addGoalFood(select,id,meal){
  const food=foodLibrary.find(f=>f.id===select.value);
  if(!food)return;
- dayData().items.push({meal,food:food.name,serving:"1 × "+food.serving,cal:food.cal??null,protein:food.protein??null,fiber:food.fiber??null});
- select.value="";
+ const d=dayData();
+ // Keep the chosen food visible in the dropdown so the user can see what was logged.
+ if(d.goalSelections[id]===food.id)return;
+ d.items.push({meal,food:food.name,serving:"1 × "+food.serving,cal:food.cal??null,protein:food.protein??null,fiber:food.fiber??null});
+ d.goalSelections[id]=food.id;
  save();
 }
 function addGoalWater(select){
@@ -327,8 +331,10 @@ document.getElementById("goalSections").innerHTML=goalGroups.map(group=>`
   if(goal.water)return `<div class="goal-row">${checkbox}<select class="goal-select ${done?"done":""}" aria-label="${goal.label}" onchange="addGoalWater(this)">
    <option value="">${goal.label} — choose amount</option><option value="8">Add 8 oz</option><option value="16">Add 16 oz</option><option value="21">Add 21 oz</option><option value="22">Add 22 oz</option></select></div>`;
   const options=foodLibrary.filter(f=>(f.categories||[]).includes(goal.category));
+  const selectedId=d.goalSelections[goal.id]||"";
+  const selectedFood=options.find(f=>f.id===selectedId);
   return `<div class="goal-row">${checkbox}<select class="goal-select ${done?"done":""}" aria-label="${goal.label}" onchange="addGoalFood(this,'${goal.id}','${group.meal}')">
-   <option value="">${goal.label} — choose food</option>${options.map(f=>`<option value="${esc(f.id)}">${esc(f.name)} — ${esc(f.serving)}</option>`).join("")}</select></div>`;
+   <option value="" ${selectedFood?"":"selected"}>${selectedFood?esc(selectedFood.name)+" — "+esc(selectedFood.serving):goal.label+" — choose food"}</option>${options.filter(f=>f.id!==selectedId).map(f=>`<option value="${esc(f.id)}">${esc(f.name)} — ${esc(f.serving)}</option>`).join("")}</select></div>`;
  }).join("")}</div></section>`).join("");
 
 document.getElementById("meals").innerHTML=mealsList.map(m=>{
